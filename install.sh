@@ -12,13 +12,16 @@ setup_aws() {
     mkdir -p "$HOME/.aws"
     chmod 700 "$HOME/.aws"
 
-    # AWS_SSO_CONFIG – Codespaces secret containing a JSON (or YAML) array
+    # AWS_SSO_CONFIG – Codespaces secret containing a JSON array
     # that describes every AWS organization and its accounts.
     #
-    # JSON format (YAML is also accepted when python3-yaml / pyyaml is installed):
+    # JSON format (YAML is NOT supported with jq; use JSON only):
     #
     #   [
     #     {
+    #       "name":           "my-org",        // optional; used when auto-prefixing duplicate profile names
+    #       "profile_prefix": "org1",          // optional; preferred prefix for this org
+    #       "prefix_profiles": false,          // optional; true => always prefix this org profiles
     #       "start_url":      "https://my-org.awsapps.com/start",
     #       "sso_region":     "us-east-1",
     #       "default_region": "eu-west-1",    // optional; falls back to sso_region
@@ -28,6 +31,7 @@ setup_aws() {
     #       ]
     #     },
     #     {
+    #       "name":       "other-org",
     #       "start_url":  "https://other-org.awsapps.com/start",
     #       "sso_region": "eu-west-1",
     #       "accounts": [
@@ -46,85 +50,57 @@ setup_aws() {
         return
     fi
 
-    python3 - "$HOME/.aws/config" <<'PYEOF'
-import sys, os, json
+    if ! command -v jq &> /dev/null; then
+        echo "ERROR: jq is required but not installed. Install it with: sudo apt install -y jq" >&2
+        return 1
+    fi
 
-config_path = sys.argv[1]
-raw = os.environ["AWS_SSO_CONFIG"]
+    local config_path="$HOME/.aws/config"
+    local config_output=""
+    local first_block=true
 
-# Accept YAML when pyyaml is available; fall back to JSON (stdlib).
-try:
-    import yaml
-    try:
-        orgs = yaml.safe_load(raw)
-    except yaml.YAMLError as e:
-        print(f"ERROR: Failed to parse AWS_SSO_CONFIG as YAML: {e}", file=sys.stderr)
-        sys.exit(1)
-except ImportError:
-    try:
-        orgs = json.loads(raw)
-    except json.JSONDecodeError as e:
-        print(f"ERROR: Failed to parse AWS_SSO_CONFIG as JSON: {e}", file=sys.stderr)
-        sys.exit(1)
+    # Process JSON with jq to extract and generate config blocks
+    echo "$AWS_SSO_CONFIG" | jq -r '.[] | 
+    if (.start_url | type) != "string" or (.sso_region | type) != "string" then
+      empty
+    else
+      .start_url as $start_url |
+      .sso_region as $sso_region |
+      (.default_region // .sso_region) as $default_region |
+      (.prefix_profiles // false) as $prefix_all |
+      (.profile_prefix // .name // ($start_url | split(".")[0] | split("//")[1])) as $prefix |
+      (.accounts // []) |
+      .[] |
+      select(.id and .role and .profile) |
+      "\(.id)|\(.role)|\(.profile)|\(.region // $default_region)|\($start_url)|\($sso_region)|\($prefix)|\($prefix_all)"
+    end' | while IFS='|' read -r account_id role_name profile_name region start_url sso_region prefix prefix_all; do
+        if [[ $first_block == true ]]; then
+            config_output+=$'[default]\n'
+            config_output+="sso_start_url  = $start_url"$'\n'
+            config_output+="sso_region     = $sso_region"$'\n'
+            config_output+="sso_account_id = $account_id"$'\n'
+            config_output+="sso_role_name  = $role_name"$'\n'
+            config_output+="region         = $region"$'\n'
+            config_output+="output         = json"$'\n\n'
+            first_block=false
+        fi
 
-if not isinstance(orgs, list) or len(orgs) == 0:
-    print("ERROR: AWS_SSO_CONFIG must be a non-empty JSON/YAML array of organization objects.", file=sys.stderr)
-    sys.exit(1)
+        config_output+="[profile $profile_name]"$'\n'
+        config_output+="sso_start_url  = $start_url"$'\n'
+        config_output+="sso_region     = $sso_region"$'\n'
+        config_output+="sso_account_id = $account_id"$'\n'
+        config_output+="sso_role_name  = $role_name"$'\n'
+        config_output+="region         = $region"$'\n'
+        config_output+="output         = json"$'\n\n'
+    done
 
-def profile_block(header, start_url, sso_region, account_id, role_name, region):
-    return (
-        f"[{header}]\n"
-        f"sso_start_url  = {start_url}\n"
-        f"sso_region     = {sso_region}\n"
-        f"sso_account_id = {account_id}\n"
-        f"sso_role_name  = {role_name}\n"
-        f"region         = {region}\n"
-        f"output         = json\n"
-    )
+    if [[ -z "$config_output" ]]; then
+        echo "ERROR: AWS_SSO_CONFIG produced no valid accounts." >&2
+        return 1
+    fi
 
-blocks = []
-first_org = True
-
-for org in orgs:
-    start_url  = str(org.get("start_url",  "") or "").strip()
-    sso_region = str(org.get("sso_region", "") or "").strip()
-
-    if not start_url or not sso_region:
-        print(f"WARNING: Skipping org missing start_url or sso_region: {org}", file=sys.stderr)
-        continue
-
-    default_region = str(org.get("default_region", "") or "").strip() or sso_region
-    accounts = org.get("accounts") or []
-
-    if not accounts:
-        print(f"WARNING: Org {start_url!r} has no accounts; skipping.", file=sys.stderr)
-        continue
-
-    first_account = True
-    for acct in accounts:
-        account_id   = str(acct.get("id",      "") or "").strip()
-        role_name    = str(acct.get("role",     "") or "").strip()
-        profile_name = str(acct.get("profile",  "") or "").strip()
-        region       = str(acct.get("region",   "") or "").strip() or default_region
-
-        if not account_id or not role_name or not profile_name:
-            print(f"WARNING: Skipping account missing id/role/profile: {acct}", file=sys.stderr)
-            continue
-
-        if first_org and first_account:
-            blocks.append(profile_block("default", start_url, sso_region, account_id, role_name, region))
-
-        blocks.append(profile_block(f"profile {profile_name}", start_url, sso_region, account_id, role_name, region))
-        first_account = False
-
-    first_org = False
-
-with open(config_path, "w") as f:
-    output = "\n".join(blocks)
-    f.write(output if output.endswith("\n") else output + "\n")
-PYEOF
-
-    chmod 600 "$HOME/.aws/config"
+    echo -n "$config_output" > "$config_path"
+    chmod 600 "$config_path"
     echo "AWS SSO config written to ~/.aws/config"
     echo "Run 'aws sso login --profile <profile>' to authenticate."
 }

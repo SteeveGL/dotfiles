@@ -11,7 +11,7 @@
 #
 # Each organization requires its own login (they have separate SSO portals).
 
-# ── Organization 1 – accounts: dev (default), staging ────────────────────────
+# ── Organization 1 – accounts: org1-dev (default), org1-staging ──────────────
 [default]
 sso_start_url  = https://org1.awsapps.com/start
 sso_region     = us-east-1
@@ -20,7 +20,7 @@ sso_role_name  = DevAccess
 region         = eu-west-1
 output         = json
 
-[profile dev]
+[profile org1-dev]
 sso_start_url  = https://org1.awsapps.com/start
 sso_region     = us-east-1
 sso_account_id = 111111111111
@@ -28,7 +28,7 @@ sso_role_name  = DevAccess
 region         = eu-west-1
 output         = json
 
-[profile staging]
+[profile org1-staging]
 sso_start_url  = https://org1.awsapps.com/start
 sso_region     = us-east-1
 sso_account_id = 222222222222
@@ -36,8 +36,8 @@ sso_role_name  = DevAccess
 region         = eu-west-1
 output         = json
 
-# ── Organization 2 – accounts: prod ──────────────────────────────────────────
-[profile prod]
+# ── Organization 2 – accounts: org2-prod ─────────────────────────────────────
+[profile org2-prod]
 sso_start_url  = https://org2.awsapps.com/start
 sso_region     = eu-west-1
 sso_account_id = 333333333333
