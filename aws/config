@@ -1,0 +1,46 @@
+# AWS CLI configuration
+#
+# This file is a reference template. The actual ~/.aws/config is generated
+# by install.sh from the AWS_SSO_CONFIG Codespaces secret at container startup.
+#
+# AWS_SSO_CONFIG is a JSON (or YAML) array describing all AWS organizations
+# and their accounts. See README.md for the full format reference.
+#
+# After the codespace starts, authenticate with:
+#   aws sso login --profile <profile_name>
+#
+# Each organization requires its own login (they have separate SSO portals).
+
+# ── Organization 1 – accounts: dev (default), staging ────────────────────────
+[default]
+sso_start_url  = https://org1.awsapps.com/start
+sso_region     = us-east-1
+sso_account_id = 111111111111
+sso_role_name  = DevAccess
+region         = eu-west-1
+output         = json
+
+[profile dev]
+sso_start_url  = https://org1.awsapps.com/start
+sso_region     = us-east-1
+sso_account_id = 111111111111
+sso_role_name  = DevAccess
+region         = eu-west-1
+output         = json
+
+[profile staging]
+sso_start_url  = https://org1.awsapps.com/start
+sso_region     = us-east-1
+sso_account_id = 222222222222
+sso_role_name  = DevAccess
+region         = eu-west-1
+output         = json
+
+# ── Organization 2 – accounts: prod ──────────────────────────────────────────
+[profile prod]
+sso_start_url  = https://org2.awsapps.com/start
+sso_region     = eu-west-1
+sso_account_id = 333333333333
+sso_role_name  = ReadOnlyAccess
+region         = us-west-2
+output         = json
