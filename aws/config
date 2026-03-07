@@ -1,9 +1,9 @@
 # AWS CLI configuration
 #
 # This file is a reference template. The actual ~/.aws/config is generated
-# by install.sh from the AWS_SSO_CONFIG Codespaces secret at container startup.
+# by install.sh from the AWS_CONFIG Codespaces secret at container startup.
 #
-# AWS_SSO_CONFIG is a JSON (or YAML) array describing all AWS organizations
+# AWS_CONFIG is a JSON (or YAML) array describing all AWS organizations
 # and their accounts. See README.md for the full format reference.
 #
 # After the codespace starts, authenticate with:
