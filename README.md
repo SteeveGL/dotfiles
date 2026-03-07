@@ -47,8 +47,8 @@ when `pyyaml` is installed in the container):
 
 | Field | Required | Description |
 |---|---|---|
-| `start_url` | ✅ | IAM Identity Center portal URL |
-| `sso_region` | ✅ | Region where IAM Identity Center is configured |
+| `start_url` | ⚠️ | IAM Identity Center portal URL (required for SSO accounts; not needed for access key accounts) |
+| `sso_region` | ⚠️ | Region where IAM Identity Center is configured (required for SSO accounts; not needed for access key accounts) |
 | `default_region` | ➖ | Default region for API calls; falls back to `sso_region` |
 | `name` | ➖ | Organization label used when deriving profile prefixes |
 | `profile_prefix` | ➖ | Explicit prefix to use for profile names from this org |

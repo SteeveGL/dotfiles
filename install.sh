@@ -109,32 +109,28 @@ setup_aws() {
         config_output+="output         = json"$'\n\n'
     done < <(echo "$raw_config" | jq -r '
     [.[] |
-      if (.start_url | type) != "string" or (.sso_region | type) != "string" then
-        empty
-      else
-        .start_url as $start_url |
-        .sso_region as $sso_region |
-        (.default_region // .sso_region) as $default_region |
-        (.prefix_profiles // false) as $prefix_all |
-        (.profile_prefix // .name // ($start_url | split(".")[0] | split("//")[1])) as $prefix |
-        (.accounts // []) |
-        .[] |
-        select(.id and .profile) |
-        select((.type // "sso") == "access_key" and .access_key_id and .secret_access_key) or ((.type // "sso") == "sso" and .role) |
-        {
-          id: .id,
-          type: (.type // "sso"),
-          role: (.role // ""),
-          access_key_id: (.access_key_id // ""),
-          secret_access_key: (.secret_access_key // ""),
-          profile: .profile,
-          region: (.region // $default_region),
-          start_url: $start_url,
-          sso_region: $sso_region,
-          prefix: $prefix,
-          prefix_all: $prefix_all
-        }
-      end
+      .start_url as $start_url |
+      .sso_region as $sso_region |
+      (.default_region // .sso_region) as $default_region |
+      (.prefix_profiles // false) as $prefix_all |
+      (.profile_prefix // .name // (if ($start_url | type) == "string" then ($start_url | split(".")[0] | split("//")[1]) else "org" end)) as $prefix |
+      (.accounts // []) |
+      .[] |
+      select(.id and .profile) |
+      select((.type // "sso") == "access_key" and .access_key_id and .secret_access_key) or ((.type // "sso") == "sso" and .role and ($sso_region | type) == "string") |
+      {
+        id: .id,
+        type: (.type // "sso"),
+        role: (.role // ""),
+        access_key_id: (.access_key_id // ""),
+        secret_access_key: (.secret_access_key // ""),
+        profile: .profile,
+        region: (.region // $default_region),
+        start_url: $start_url,
+        sso_region: $sso_region,
+        prefix: $prefix,
+        prefix_all: $prefix_all
+      }
     ] |
     (map(.profile) | group_by(.) | map(select(length > 1) | .[0])) as $duplicates |
     .[] |
