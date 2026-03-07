@@ -117,7 +117,7 @@ setup_aws() {
       (.accounts // []) |
       .[] |
       select(.id and .profile) |
-      select((.type // "sso") == "access_key" and .access_key_id and .secret_access_key) or ((.type // "sso") == "sso" and .role and ($sso_region | type) == "string") |
+      select(((.type // "sso") == "access_key" and .access_key_id and .secret_access_key) or ((.type // "sso") == "sso" and .role and ($sso_region | type) == "string")) |
       {
         id: .id,
         type: (.type // "sso"),
