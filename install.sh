@@ -12,36 +12,40 @@ setup_aws() {
     mkdir -p "$HOME/.aws"
     chmod 700 "$HOME/.aws"
 
-    # AWS_CONFIG – Codespaces secret containing a JSON (or YAML) array
-    # that describes every AWS organization and its accounts.
+    # AWS_CONFIG_* – Codespaces secrets for each AWS organization.
+    # Use naming convention: AWS_CONFIG_<ORG_NAME> (e.g., AWS_CONFIG_MY_ORG)
+    # Each secret contains a JSON (or YAML) object describing that organization.
     # Supports both SSO and static access key authentication.
     # YAML is accepted when python3 + pyyaml are available in the container.
     #
-    # JSON format:
+    # JSON format for each secret:
     #
-    #   [
-    #     {
-    #       "name":           "my-org",        // optional; used when auto-prefixing duplicate profile names
-    #       "profile_prefix": "org1",          // optional; preferred prefix for this org
-    #       "prefix_profiles": false,          // optional; true => always prefix this org profiles
-    #       "start_url":      "https://my-org.awsapps.com/start",
-    #       "sso_region":     "us-east-1",
-    #       "default_region": "eu-west-1",    // optional; falls back to sso_region
-    #       "accounts": [
-    #         { "id": "111111111111", "role": "DevAccess",    "profile": "dev",     "region": "eu-west-1" },
-    #         { "id": "222222222222", "role": "DevAccess",    "profile": "staging" },
-    #         { "id": "333333333333", "type": "access_key", "profile": "legacy", "access_key_id": "AKIAIOSFODNN7EXAMPLE", "secret_access_key": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" }
-    #       ]
-    #     },
-    #     {
-    #       "name":       "other-org",
-    #       "start_url":  "https://other-org.awsapps.com/start",
-    #       "sso_region": "eu-west-1",
-    #       "accounts": [
-    #         { "id": "444444444444", "role": "ReadOnlyAccess", "profile": "prod", "region": "us-west-2" }
-    #       ]
-    #     }
-    #   ]
+    #   {
+    #     "name": "my-org",
+    #     "start_url": "https://my-org.awsapps.com/start",
+    #     "sso_region": "us-east-1",
+    #     "default_region": "eu-west-1",
+    #     "accounts": [
+    #       {
+    #         "id": "111111111111",
+    #         "role": "DevAccess",
+    #         "profile": "dev",
+    #         "region": "eu-west-1"
+    #       },
+    #       {
+    #         "id": "222222222222",
+    #         "role": "DevAccess",
+    #         "profile": "staging"
+    #       },
+    #       {
+    #         "id": "333333333333",
+    #         "type": "access_key",
+    #         "profile": "legacy",
+    #         "access_key_id": "AKIAIOSFODNN7EXAMPLE",
+    #         "secret_access_key": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+    #       }
+    #     ]
+    #   }
     #
     # The first account of the first organization is also written as [default].
     # Each account "region" field is optional and falls back to the org's
@@ -51,9 +55,17 @@ setup_aws() {
     # and secret_access_key instead of role. SSO accounts use role and set type to
     # "sso" (or omit type to default to SSO).
 
-    if [[ -z "${AWS_CONFIG:-}" ]]; then
-        echo "WARNING: AWS_CONFIG is not set; skipping AWS SSO config." >&2
-        echo "Add it in Settings → Codespaces → Secrets and rebuild the codespace." >&2
+    # Collect all AWS_CONFIG_* variables into a single array
+    local config_vars=()
+    while IFS='=' read -r var_name var_value; do
+        if [[ "$var_name" == AWS_CONFIG_* ]]; then
+            config_vars+=("$var_value")
+        fi
+    done < <(env)
+
+    if [[ ${#config_vars[@]} -eq 0 ]]; then
+        echo "WARNING: No AWS_CONFIG_* secrets found; skipping AWS SSO config." >&2
+        echo "Add secrets in Settings → Codespaces → Secrets (e.g., AWS_CONFIG_MY_ORG) and rebuild the codespace." >&2
         return
     fi
 
@@ -62,25 +74,40 @@ setup_aws() {
         return 1
     fi
 
-    # Convert YAML to JSON if needed (requires python3 + pyyaml)
-    local raw_config="$AWS_CONFIG"
-    if [[ "${raw_config:0:1}" != "[" && "${raw_config:0:1}" != "{" ]]; then
-        if command -v python3 &> /dev/null && python3 -c "import yaml" 2>/dev/null; then
-            raw_config=$(python3 -c "import sys, json, yaml; print(json.dumps(yaml.safe_load(sys.stdin.read())))" <<< "$raw_config")
-        else
-            echo "ERROR: AWS_CONFIG appears to be YAML but python3+pyyaml is not available." >&2
-            echo "Install pyyaml with: pip install pyyaml or use JSON format instead." >&2
-            return 1
+    # Convert each config to JSON if needed (supports YAML when python3 + pyyaml are available)
+    # then combine into a single array
+    local combined_configs="["
+    local first=true
+    
+    for raw_config in "${config_vars[@]}"; do
+        # Convert YAML to JSON if needed
+        local json_config="$raw_config"
+        if [[ "${json_config:0:1}" != "[" && "${json_config:0:1}" != "{" ]]; then
+            if command -v python3 &> /dev/null && python3 -c "import yaml" 2>/dev/null; then
+                json_config=$(python3 -c "import sys, json, yaml; print(json.dumps(yaml.safe_load(sys.stdin.read())))" <<< "$json_config")
+            else
+                echo "ERROR: AWS_SSO_CONFIG appears to be YAML but python3+pyyaml is not available." >&2
+                echo "Install pyyaml with: pip install pyyaml or use JSON format instead." >&2
+                return 1
+            fi
         fi
-    fi
+        
+        if [[ "$first" == true ]]; then
+            combined_configs+="$json_config"
+            first=false
+        else
+            combined_configs+=",$json_config"
+        fi
+    done
+    combined_configs+="]"
+    
+    local raw_config="$combined_configs"
 
     local config_path="$HOME/.aws/config"
     local config_output=""
     local first_block=true
 
     # Process JSON with jq to extract and generate config blocks.
-    # Duplicate profile names across organizations are automatically prefixed.
-    # Organizations with prefix_profiles=true always use <prefix>-<profile> names.
     # Supports both SSO and access key authentication.
     while IFS='|' read -r account_id auth_type role_name access_key_id secret_access_key profile_name region start_url sso_region; do
         if [[ $first_block == true && "$auth_type" == "sso" ]]; then
@@ -112,30 +139,12 @@ setup_aws() {
       .start_url as $start_url |
       .sso_region as $sso_region |
       (.default_region // .sso_region) as $default_region |
-      (.prefix_profiles // false) as $prefix_all |
-      (.profile_prefix // .name // (if ($start_url | type) == "string" then ($start_url | split(".")[0] | split("//")[1]) else "org" end)) as $prefix |
       (.accounts // []) |
       .[] |
       select(.id and .profile) |
       select(((.type // "sso") == "access_key" and .access_key_id and .secret_access_key) or ((.type // "sso") == "sso" and .role and ($sso_region | type) == "string")) |
-      {
-        id: .id,
-        type: (.type // "sso"),
-        role: (.role // ""),
-        access_key_id: (.access_key_id // ""),
-        secret_access_key: (.secret_access_key // ""),
-        profile: .profile,
-        region: (.region // $default_region),
-        start_url: $start_url,
-        sso_region: $sso_region,
-        prefix: $prefix,
-        prefix_all: $prefix_all
-      }
-    ] |
-    (map(.profile) | group_by(.) | map(select(length > 1) | .[0])) as $duplicates |
-    .[] |
-    ((.prefix_all == true) or (.profile | IN($duplicates[]))) as $should_prefix |
-    "\(.id)|\(.type)|\(.role)|\(.access_key_id)|\(.secret_access_key)|\(if $should_prefix then "\(.prefix)-\(.profile)" else .profile end)|\(.region)|\(.start_url)|\(.sso_region)"
+      "\(.id)|\(.type)|\(.role)|\(.access_key_id)|\(.secret_access_key)|\(.profile)|\(.region // $default_region)|\($start_url)|\($sso_region)"
+    ] | .[]
     ')
 
     if [[ -z "$config_output" ]]; then
