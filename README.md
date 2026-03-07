@@ -28,7 +28,8 @@ when `pyyaml` is installed in the container):
     "default_region": "eu-west-1",
     "accounts": [
       { "id": "111111111111", "role": "DevAccess",     "profile": "dev",     "region": "eu-west-1" },
-      { "id": "222222222222", "role": "DevAccess",     "profile": "staging" }
+      { "id": "222222222222", "role": "DevAccess",     "profile": "staging" },
+      { "id": "333333333333", "type": "access_key",    "profile": "legacy", "access_key_id": "AKIAIOSFODNN7EXAMPLE", "secret_access_key": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" }
     ]
   },
   {
@@ -36,7 +37,7 @@ when `pyyaml` is installed in the container):
     "start_url":  "https://other-org.awsapps.com/start",
     "sso_region": "eu-west-1",
     "accounts": [
-      { "id": "333333333333", "role": "ReadOnlyAccess", "profile": "prod", "region": "us-west-2" }
+      { "id": "444444444444", "role": "ReadOnlyAccess", "profile": "prod", "region": "us-west-2" }
     ]
   }
 ]
@@ -59,8 +60,11 @@ when `pyyaml` is installed in the container):
 | Field | Required | Description |
 |---|---|---|
 | `id` | ✅ | 12-digit AWS account ID |
-| `role` | ✅ | IAM Identity Center permission-set name |
 | `profile` | ✅ | Profile name used in `~/.aws/config` |
+| `role` | ⚠️ | IAM Identity Center permission-set name (required for SSO, not for access keys) |
+| `type` | ➖ | Authentication type: `sso` (default) or `access_key` |
+| `access_key_id` | ⚠️ | AWS Access Key ID (required if `type` is `access_key`) |
+| `secret_access_key` | ⚠️ | AWS Secret Access Key (required if `type` is `access_key`) |
 | `region` | ➖ | Region override; falls back to the org's `default_region` |
 
 The **first account of the first organization** is also written as `[default]`,
@@ -103,12 +107,17 @@ written as YAML — which is more readable for many accounts:
     - id: "222222222222"
       role: DevAccess
       profile: staging
+    - id: "333333333333"
+      type: access_key
+      profile: legacy
+      access_key_id: AKIAIOSFODNN7EXAMPLE
+      secret_access_key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 
 - start_url: https://other-org.awsapps.com/start
   name: other-org
   sso_region: eu-west-1
   accounts:
-    - id: "333333333333"
+    - id: "444444444444"
       role: ReadOnlyAccess
       profile: prod
       region: us-west-2

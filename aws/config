@@ -44,3 +44,10 @@ sso_account_id = 333333333333
 sso_role_name  = ReadOnlyAccess
 region         = us-west-2
 output         = json
+
+# ── Legacy access key authentication ──────────────────────────────────────────
+[profile legacy]
+aws_access_key_id     = AKIAIOSFODNN7EXAMPLE
+aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+region         = eu-west-1
+output         = json
