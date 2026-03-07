@@ -56,12 +56,11 @@ setup_aws() {
     # "sso" (or omit type to default to SSO).
 
     # Collect all AWS_CONFIG_* variables into a single array
+    # Use indirect expansion to properly handle multi-line values
     local config_vars=()
-    while IFS='=' read -r var_name var_value; do
-        if [[ "$var_name" == AWS_CONFIG_* ]]; then
-            config_vars+=("$var_value")
-        fi
-    done < <(env)
+    while IFS= read -r var_name; do
+        config_vars+=("${!var_name}")
+    done < <(compgen -e | grep '^AWS_CONFIG_')
 
     if [[ ${#config_vars[@]} -eq 0 ]]; then
         echo "WARNING: No AWS_CONFIG_* secrets found; skipping AWS SSO config." >&2
@@ -136,14 +135,14 @@ setup_aws() {
         config_output+="output         = json"$'\n\n'
     done < <(echo "$raw_config" | jq -r '
     [.[] |
-      .start_url as $start_url |
-      .sso_region as $sso_region |
+      (.start_url // "") as $start_url |
+      (.sso_region // "") as $sso_region |
       (.default_region // .sso_region) as $default_region |
       (.accounts // []) |
       .[] |
       select(.id and .profile) |
-      select(((.type // "sso") == "access_key" and .access_key_id and .secret_access_key) or ((.type // "sso") == "sso" and .role and ($sso_region | type) == "string")) |
-      "\(.id)|\(.type)|\(.role)|\(.access_key_id)|\(.secret_access_key)|\(.profile)|\(.region // $default_region)|\($start_url)|\($sso_region)"
+      select(((.type // "sso") == "access_key" and .access_key_id and .secret_access_key) or ((.type // "sso") == "sso" and .role and (.role != null))) |
+      "\(.id)|\(.type // "sso")|\(.role // "")|\(.access_key_id // "")|\(.secret_access_key // "")|\(.profile)|\(.region // $default_region)|\($start_url)|\($sso_region)"
     ] | .[]
     ')
 
