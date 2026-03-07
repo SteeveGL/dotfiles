@@ -12,7 +12,7 @@ accounts, are supported.
 
 ### Secret
 
-Set **`AWS_SSO_CONFIG`** in **GitHub → Settings → Codespaces → Secrets**.
+Set **`AWS_CONFIG`** in **GitHub → Settings → Codespaces → Secrets**.
 
 Its value is a **JSON array** of organization objects (YAML is also accepted
 when `pyyaml` is installed in the container):

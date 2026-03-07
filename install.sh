@@ -12,7 +12,7 @@ setup_aws() {
     mkdir -p "$HOME/.aws"
     chmod 700 "$HOME/.aws"
 
-    # AWS_SSO_CONFIG – Codespaces secret containing a JSON (or YAML) array
+    # AWS_CONFIG – Codespaces secret containing a JSON (or YAML) array
     # that describes every AWS organization and its accounts.
     # Supports both SSO and static access key authentication.
     # YAML is accepted when python3 + pyyaml are available in the container.
@@ -51,8 +51,8 @@ setup_aws() {
     # and secret_access_key instead of role. SSO accounts use role and set type to
     # "sso" (or omit type to default to SSO).
 
-    if [[ -z "${AWS_SSO_CONFIG:-}" ]]; then
-        echo "WARNING: AWS_SSO_CONFIG is not set; skipping AWS SSO config." >&2
+    if [[ -z "${AWS_CONFIG:-}" ]]; then
+        echo "WARNING: AWS_CONFIG is not set; skipping AWS SSO config." >&2
         echo "Add it in Settings → Codespaces → Secrets and rebuild the codespace." >&2
         return
     fi
@@ -63,12 +63,12 @@ setup_aws() {
     fi
 
     # Convert YAML to JSON if needed (requires python3 + pyyaml)
-    local raw_config="$AWS_SSO_CONFIG"
+    local raw_config="$AWS_CONFIG"
     if [[ "${raw_config:0:1}" != "[" && "${raw_config:0:1}" != "{" ]]; then
         if command -v python3 &> /dev/null && python3 -c "import yaml" 2>/dev/null; then
             raw_config=$(python3 -c "import sys, json, yaml; print(json.dumps(yaml.safe_load(sys.stdin.read())))" <<< "$raw_config")
         else
-            echo "ERROR: AWS_SSO_CONFIG appears to be YAML but python3+pyyaml is not available." >&2
+            echo "ERROR: AWS_CONFIG appears to be YAML but python3+pyyaml is not available." >&2
             echo "Install pyyaml with: pip install pyyaml or use JSON format instead." >&2
             return 1
         fi
@@ -139,7 +139,7 @@ setup_aws() {
     ')
 
     if [[ -z "$config_output" ]]; then
-        echo "ERROR: AWS_SSO_CONFIG produced no valid accounts." >&2
+        echo "ERROR: AWS_CONFIG produced no valid accounts." >&2
         return 1
     fi
 
