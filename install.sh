@@ -229,7 +229,7 @@ setup_codespaces_env() {
     chmod 600 "$env_path"
     echo "Codespaces environment variables written to ~/.codespaces_env"
 
-    local source_snippet='if [ -f "$HOME/.codespaces_env" ]; then source "$HOME/.codespaces_env"; fi'
+    local source_snippet='if [ -f "$HOME/.codespaces_env" ]; then . "$HOME/.codespaces_env"; fi'
     for rc in "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.zshrc"; do
         if [[ -f "$rc" ]]; then
             if ! grep -Fxq "$source_snippet" "$rc"; then
@@ -241,6 +241,7 @@ setup_codespaces_env() {
     done
 
     echo "Environment variables will be available in new shells after restart or after sourcing your shell rc file."
+    echo "If you want them in the current shell immediately, run: source ~/.codespaces_env"
 }
 
 setup_aws

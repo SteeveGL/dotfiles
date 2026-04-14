@@ -4,20 +4,16 @@ Personal dotfiles for [GitHub Codespaces](https://docs.github.com/en/codespaces/
 
 ## AWS SSO
 
-`install.sh` automatically writes `~/.aws/config` at container startup from
-a **Codespaces secret** — no credentials are ever stored in this repository.
+`install.sh` automatically writes `~/.aws/config` at container startup from a **Codespaces secret** — no credentials are checked into this repository.
 
-Multiple AWS organizations, each with their own SSO portal, region, and
-accounts, are supported.
+### Secret format
 
-### Secret
+Set one GitHub Codespaces secret per organization:
 
-Set one secret per organization in **GitHub → Settings → Codespaces → Secrets**.
+- Name: `AWS_CONFIG_<ORG_NAME>`
+- Value: JSON object (YAML is also supported when `pyyaml` is installed)
 
-Secret naming convention: **`AWS_CONFIG_<ORG_NAME>`** (e.g., `AWS_CONFIG_MY_ORG`)
-
-Each secret's value is a **JSON object** containing the organization configuration (YAML is also accepted
-when `pyyaml` is installed in the container):
+Example JSON value:
 
 ```json
 {
@@ -48,39 +44,11 @@ when `pyyaml` is installed in the container):
 }
 ```
 
-#### Organization fields
-
-| Field | Required | Description |
-|---|---|---|
-| `start_url` | ⚠️ | IAM Identity Center portal URL (required for SSO accounts; not needed for access key accounts) |
-| `sso_region` | ⚠️ | Region where IAM Identity Center is configured (required for SSO accounts; not needed for access key accounts) |
-| `default_region` | ➖ | Default region for API calls; falls back to `sso_region` |
-| `name` | ➖ | Organization label (informational) |
-| `accounts` | ✅ | Array of account objects (see below) |
-
-#### Account fields
-
-| Field | Required | Description |
-|---|---|---|
-| `id` | ✅ | 12-digit AWS account ID |
-| `profile` | ✅ | Profile name used in `~/.aws/config` |
-| `role` | ⚠️ | IAM Identity Center permission-set name (required for SSO, not for access keys) |
-| `type` | ➖ | Authentication type: `sso` (default) or `access_key` |
-| `access_key_id` | ⚠️ | AWS Access Key ID (required if `type` is `access_key`) |
-| `secret_access_key` | ⚠️ | AWS Secret Access Key (required if `type` is `access_key`) |
-| `region` | ➖ | Region override; falls back to the org's `default_region` |
-
-The **first account of the first organization** is also written as `[default]`,
-so plain `aws` commands work without specifying a profile.
-
-### YAML format (optional)
-
-If `pyyaml` is available in the container, the secret value can also be
-written as YAML — which is more readable for many accounts:
+Example YAML value:
 
 ```yaml
-start_url: https://my-org.awsapps.com/start
 name: my-org
+start_url: https://my-org.awsapps.com/start
 sso_region: us-east-1
 default_region: eu-west-1
 accounts:
@@ -98,48 +66,65 @@ accounts:
     secret_access_key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 ```
 
-### Authentication
+### Notes
 
-Each organization has its own SSO portal and requires a separate login:
+- The first account in the first organization is also written as `[default]`.
+- The generated `~/.aws/config` file is protected with `chmod 600`.
+- Run `aws sso login --profile <profile>` to authenticate.
 
-```bash
-aws sso login --profile dev      # authenticates my-org
-aws sso login --profile prod     # authenticates other-org
-aws sso login --profile legacy   # access key authentication
-```
+## Codespaces environment secret
 
-### Switching profiles
+Set a personal GitHub Codespaces secret named `DOTFILES_ENV` and paste your environment block as its value.
 
-```bash
-AWS_PROFILE=staging aws s3 ls
-aws --profile prod sts get-caller-identity
-```
-
-### Codespaces environment secret
-
-Set a personal Codespaces secret named `DOTFILES_ENV` in GitHub and paste your environment block as its value.
-
-This secret can contain comments, single-line variables, and multiline values such as private keys.
-
-Example secret value:
+### Example secret value
 
 ```bash
 # Database Configuration
-DATABASE_DSN=postgres://quickspaces:quickspaces@postgres:5432/quickspaces?sslmode=disable
+ConnectionStrings__DefaultConnection=Host=localhost;Port=5432;Database=quickspaces;Username=postgres;Password=postgres;
 
-# GitHub App Configuration (Modern way)
-GITHUB_APP_ID=3287533
-GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----
+# GitHub App Configuration
+Authentication__GitHubApp__AppId=3287533
+Authentication__GitHubApp__PrivateKey=-----BEGIN RSA PRIVATE KEY-----
 ...multi-line key...
------END RSA PRIVATE KEY-----"
-GITHUB_WEBHOOK_SECRET=your_github_webhook_secret
+-----END RSA PRIVATE KEY-----
+Authentication__GitHubApp__Slug=your-github-app-slug
+
+# GitHub OAuth Configuration (for user identity)
+Authentication__GitHub__ClientId=Iv23li8H0tjqLKGL9k8h
+Authentication__GitHub__ClientSecret=f276d2a3f8769ae32be7a68e99d0204c5ad7187b
+
+# JWT Configuration
+Authentication__Jwt__SigningKey=your-jwt-signing-key-change-in-production
 ```
 
-The install script writes the secret into `~/.codespaces_env` and ensures new shells source it from your shell startup files like `~/.bashrc`, `~/.bash_profile`, `~/.profile`, or `~/.zshrc`.
+### How it works
 
-Multiline values such as `Authentication__GitHubApp__PrivateKey` are supported, and the values are exported in a shell-safe way so `dotnet run`, `dotnet test`, Visual Studio Code terminals, and other CLI-launched .NET processes inherit them after you open a new terminal or source your shell rc file.
+- `install.sh` reads the `DOTFILES_ENV` secret value.
+- It writes `~/.codespaces_env` and converts each env line into a separate `export` statement.
+- It appends a shell snippet to `~/.bashrc`, `~/.bash_profile`, `~/.profile`, and `~/.zshrc` to source `~/.codespaces_env`.
 
-### Reference template
+That means the secret value becomes real environment variables such as:
+
+- `ConnectionStrings__DefaultConnection`
+- `Authentication__GitHubApp__AppId`
+- `Authentication__GitHubApp__PrivateKey`
+- `Authentication__GitHubApp__Slug`
+- `Authentication__GitHub__ClientId`
+- `Authentication__GitHub__ClientSecret`
+- `Authentication__Jwt__SigningKey`
+
+### Important behavior
+
+- New terminals should inherit these variables automatically after the dotfiles install finishes.
+- If the terminal was already open before the repo was applied, run:
+
+```bash
+source ~/.codespaces_env
+```
+
+- The `DOTFILES_ENV` secret itself remains present only during the install process; the useful values are the converted exported variables.
+
+## Reference template
 
 `aws/config` contains a template showing the expected output structure.
 The actual file is generated at container startup by `install.sh`.
