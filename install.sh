@@ -157,6 +157,93 @@ setup_aws() {
     echo "Run 'aws sso login --profile <profile>' to authenticate."
 }
 
+quote_shell_value() {
+    local value="$1"
+    local escaped
+    escaped=$(printf '%s' "$value" | sed "s/'/'\"'\"'/g")
+    printf "'%s'" "$escaped"
+}
+
+format_export() {
+    local key="$1"
+    local value="$2"
+    printf 'export %s=%s\n' "$key" "$(quote_shell_value "$value")"
+}
+
+setup_codespaces_env() {
+    echo "Configuring Codespaces environment secret..."
+
+    local secret_name="DOTFILES_ENV"
+    local raw_env="${!secret_name-}"
+
+    if [[ -z "$raw_env" ]]; then
+        echo "No $secret_name secret found; skipping Codespaces environment config."
+        return
+    fi
+
+    local env_path="$HOME/.codespaces_env"
+    local converted=""
+    local current_key=""
+    local current_value=""
+
+    flush_current_value() {
+        if [[ -n "$current_key" ]]; then
+            converted+="$(format_export "$current_key" "$current_value")"$'\n'
+            current_key=""
+            current_value=""
+        fi
+    }
+
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$line" =~ ^[[:space:]]*# ]] || [[ -z "$line" ]]; then
+            flush_current_value
+            converted+="$line"$'\n'
+            continue
+        fi
+
+        if [[ "$line" =~ ^[[:space:]]*export[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+            flush_current_value
+            current_key="${BASH_REMATCH[1]}"
+            current_value="${BASH_REMATCH[2]}"
+            continue
+        fi
+
+        if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+            flush_current_value
+            current_key="${BASH_REMATCH[1]}"
+            current_value="${BASH_REMATCH[2]}"
+            continue
+        fi
+
+        if [[ -n "$current_key" ]]; then
+            current_value+=$'\n'"$line"
+            continue
+        fi
+
+        converted+="$line"$'\n'
+    done <<< "$raw_env"
+
+    flush_current_value
+
+    printf '%s' "$converted" > "$env_path"
+    chmod 600 "$env_path"
+    echo "Codespaces environment variables written to ~/.codespaces_env"
+
+    local source_snippet='if [ -f "$HOME/.codespaces_env" ]; then source "$HOME/.codespaces_env"; fi'
+    for rc in "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.zshrc"; do
+        if [[ -f "$rc" ]]; then
+            if ! grep -Fxq "$source_snippet" "$rc"; then
+                printf '\n# Load personal Codespaces environment variables\n%s\n' "$source_snippet" >> "$rc"
+            fi
+        else
+            printf '# Load personal Codespaces environment variables\n%s\n' "$source_snippet" > "$rc"
+        fi
+    done
+
+    echo "Environment variables will be available in new shells after restart or after sourcing your shell rc file."
+}
+
 setup_aws
+setup_codespaces_env
 
 echo "Dotfiles setup complete."

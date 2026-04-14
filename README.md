@@ -115,6 +115,30 @@ AWS_PROFILE=staging aws s3 ls
 aws --profile prod sts get-caller-identity
 ```
 
+### Codespaces environment secret
+
+Set a personal Codespaces secret named `DOTFILES_ENV` in GitHub and paste your environment block as its value.
+
+This secret can contain comments, single-line variables, and multiline values such as private keys.
+
+Example secret value:
+
+```bash
+# Database Configuration
+DATABASE_DSN=postgres://quickspaces:quickspaces@postgres:5432/quickspaces?sslmode=disable
+
+# GitHub App Configuration (Modern way)
+GITHUB_APP_ID=3287533
+GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----
+...multi-line key...
+-----END RSA PRIVATE KEY-----"
+GITHUB_WEBHOOK_SECRET=your_github_webhook_secret
+```
+
+The install script writes the secret into `~/.codespaces_env` and ensures new shells source it from your shell startup files like `~/.bashrc`, `~/.bash_profile`, `~/.profile`, or `~/.zshrc`.
+
+Multiline values such as `Authentication__GitHubApp__PrivateKey` are supported, and the values are exported in a shell-safe way so `dotnet run`, `dotnet test`, Visual Studio Code terminals, and other CLI-launched .NET processes inherit them after you open a new terminal or source your shell rc file.
+
 ### Reference template
 
 `aws/config` contains a template showing the expected output structure.
